@@ -396,7 +396,7 @@ public final class AdSkip {
         return playingAweme.get();
     }
 
-    /** Whether TikTok's own player is playing; the editor pauses it while it plays its copy. */
+    // Last time the editor enforced its pause on the feed player.
     private static long lastHold;
 
     /** Re-pauses the background feed player if TikTok resumes it while the editor is open. */
