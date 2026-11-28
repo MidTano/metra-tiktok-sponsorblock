@@ -1,3 +1,16 @@
+## [0.18.3](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.2...v0.18.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **adskip:** skip marked segments on every re-entry ([#10](https://github.com/MidTano/metra-tiktok-sponsorblock/issues/10)) ([833d6d1](https://github.com/MidTano/metra-tiktok-sponsorblock/commit/833d6d15539b45919e81427f3be42bfeb37be0b1))
+
+
+
+
+
+## 0.18.3
+
 ## [0.18.2](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.1...v0.18.2) (2026-11-28)
 
 
