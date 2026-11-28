@@ -15,6 +15,7 @@ import app.morphe.extension.tiktok.blockauthor.Reflect;
 import app.morphe.extension.tiktok.settings.L10n;
 import app.morphe.extension.tiktok.settings.Settings;
 import app.morphe.extension.tiktok.settings.SettingsStatus;
+import app.morphe.extension.tiktok.wellbeing.SessionPlaybackHold;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
@@ -29,7 +30,6 @@ public final class AdSkip {
     private static volatile WeakReference<Object> controller = new WeakReference<>(null);
     private static volatile WeakReference<Object> playingAweme = new WeakReference<>(null);
     private static volatile String playingAid;
-    private static volatile String startedAid;
     private static volatile long positionMs;
     private static volatile long durationMs;
 
@@ -70,8 +70,12 @@ public final class AdSkip {
     }
 
     /** The editor plays the video itself; nothing is skipped behind it. */
-    static void setPaused(boolean value) {
-        if (paused != value) playback = new Object();
+    static synchronized void setPaused(boolean value) {
+        if (paused != value) {
+            playback = new Object();
+            pending = null;
+            if (videoSession != null) videoSession.clearReplay();
+        }
         paused = value;
     }
 
@@ -88,13 +92,10 @@ public final class AdSkip {
             String aid = Reflect.string(aweme, "getAid", "aid");
             if (aid == null) return;
             synchronized (AdSkip.class) {
-                startedAid = aid;
-                playback = new Object();
-                playingAweme = new WeakReference<>(aweme);
                 enterVideo(aid, playerController);
+                playingAweme = new WeakReference<>(aweme);
             }
             if (!active()) return;
-            if (playerController != null) controller = new WeakReference<>(playerController);
             if (Settings.AD_SKIP_SAVE_TRAFFIC.get() || !mayDownload()) {
                 AdScanner.restoreInBackground();
                 return;
@@ -120,9 +121,15 @@ public final class AdSkip {
     /** {@code PlayerController.onPlayProgressChange(sourceId, position, duration)}. */
     public static synchronized void onProgress(Object playerController, String aid, long position, long duration) {
         if (playerController == null || aid == null || duration <= 0) return;
-        if (startedAid != null && !startedAid.equals(aid)) return;
-        enterVideo(aid, playerController);
-        controller = new WeakReference<>(playerController);
+        if (aid.isEmpty() || position < 0) return;
+        if (videoSession == null || !videoSession.isFor(aid, playerController)) {
+            // Cached cells can resume without play(). Reject only a tick known to be stale.
+            Object aweme = SessionPlaybackHold.playingAwemeOn(playerController);
+            if (!matchesAweme(aid, aweme)) return;
+            enterVideo(aid, playerController);
+            playingAweme = new WeakReference<>(aweme);
+        }
+        if (controller.get() != playerController) controller = new WeakReference<>(playerController);
         playingAid = aid;
         positionMs = position;
         durationMs = duration;
@@ -130,9 +137,14 @@ public final class AdSkip {
             holdFeed();
             return;
         }
-        if (!active()) return;
+        if (!active()) {
+            videoSession.clearReplay();
+            return;
+        }
         try {
-            tick(aid, position, duration);
+            long now = android.os.SystemClock.uptimeMillis();
+            videoSession.onProgress(position, now);
+            tick(aid, position, duration, now);
         } catch (Throwable failure) {
             Logger.printException(() -> "Ad skip: progress hook failed", failure);
         }
@@ -159,6 +171,10 @@ public final class AdSkip {
                 : previous.visit(aid, player);
         if (next == previous) return;
         videoSession = next;
+        playingAid = null;
+        playingAweme = new WeakReference<>(null);
+        durationMs = 0;
+        positionMs = 0;
         skipped.clear();
         pending = null;
         requestedGeneration = null;
@@ -167,8 +183,7 @@ public final class AdSkip {
         if (previous != null) Utils.runOnMainThread(AdSkipToast::dismiss);
     }
 
-    private static void tick(String aid, long position, long duration) {
-        long now = android.os.SystemClock.uptimeMillis();
+    private static void tick(String aid, long position, long duration, long now) {
         int generation = AdScanner.stamp();
         if ((requestedGeneration == null || requestedGeneration != generation) && now >= nextScanRequestAt
                 && position >= (Settings.AD_SKIP_SAVE_TRAFFIC.get() ? ON_SCREEN_MS : 0)) {
@@ -228,7 +243,7 @@ public final class AdSkip {
         long duration = durationMs;
         long target = AdSkipPlayback.target(position, duration, match.startMs, match.endMs);
         if (attempt.playback != playback || !active() || !aid.equals(playingAid)
-                || (startedAid != null && !aid.equals(startedAid))
+                || !stillOnVideo(aid)
                 || attempt.generation != AdScanner.stamp() || target < 0 || !eligible(match)) {
             pending = null;
             return;
@@ -260,11 +275,12 @@ public final class AdSkip {
         AdSkipLog.add(aid, "skipped " + match.segment.name + ", saved " + savedMs + "ms");
         notice(match.segment.name, match.segment.sharedServerId, () -> {
             synchronized (AdSkip.class) {
-                if (!active() || !aid.equals(playingAid) || videoSession == null) return;
-                videoSession.replay(session, match.segment.id, match.startMs, match.endMs, () -> {
-                    pending = null;
-                    return seekTo(Math.max(0, match.startMs), durationMs);
-                });
+                if (!active() || !aid.equals(playingAid) || videoSession != session || !stillOnVideo(aid)) return;
+                videoSession.replay(session, match.segment.id, Math.max(0, match.startMs),
+                        Math.min(durationMs, match.endMs), android.os.SystemClock.uptimeMillis(), () -> {
+                            pending = null;
+                            return seekTo(Math.max(0, match.startMs), durationMs);
+                        });
             }
         });
     }
@@ -273,6 +289,16 @@ public final class AdSkip {
         AdSkipBar.refresh();
         if (!Settings.AD_SKIP_NOTICE.get()) return;
         AdSkipToast.show(name, serverId, undo);
+    }
+
+    private static boolean stillOnVideo(String aid) {
+        Object player = controller.get();
+        return player != null && matchesAweme(aid, SessionPlaybackHold.playingAwemeOn(player));
+    }
+
+    private static boolean matchesAweme(String aid, Object aweme) {
+        String actual = aweme == null ? null : Reflect.string(aweme, "getAid", "aid");
+        return actual == null || actual.isEmpty() || aid.equals(actual);
     }
 
     /** Seeks the player that last reported progress. Main thread. */
