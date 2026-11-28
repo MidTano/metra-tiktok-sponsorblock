@@ -1,3 +1,16 @@
+## [0.18.4](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.3...v0.18.4) (2026-11-28)
+
+
+### Bug Fixes
+
+* **adskip:** scope Watch it to the current video visit ([#11](https://github.com/MidTano/metra-tiktok-sponsorblock/issues/11)) ([b347e96](https://github.com/MidTano/metra-tiktok-sponsorblock/commit/b347e96bd8e1ccd48a0fdd800089c19b9734cabe))
+
+
+
+
+
+## 0.18.4
+
 ## [0.18.3](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.2...v0.18.3) (2026-11-28)
 
 
