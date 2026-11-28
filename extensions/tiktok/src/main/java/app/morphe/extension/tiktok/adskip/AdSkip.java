@@ -18,9 +18,7 @@ import app.morphe.extension.tiktok.settings.SettingsStatus;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /** Player and feed hooks that trigger background audio scanning and automatic ad seeking. */
@@ -35,17 +33,15 @@ public final class AdSkip {
     private static volatile long positionMs;
     private static volatile long durationMs;
 
-    private static String sessionAid;
     private static final Set<Long> skipped = new HashSet<>();
-    private static final List<AdMatcher.Match> allowed = new ArrayList<>();
-    private static Object videoSession;
+    private static AdSkipWatchSession videoSession;
     private static PendingSkip pending;
 
     private static final class PendingSkip {
         final Object playback;
         final AdMatcher.Match match;
         final int generation;
-        long target, from, duration;
+        long target, from;
         long issuedAt = -1;
         boolean seekAccepted, advanced;
 
@@ -91,9 +87,12 @@ public final class AdSkip {
             if (aweme == null) return;
             String aid = Reflect.string(aweme, "getAid", "aid");
             if (aid == null) return;
-            startedAid = aid;
-            playback = new Object();
-            playingAweme = new WeakReference<>(aweme);
+            synchronized (AdSkip.class) {
+                startedAid = aid;
+                playback = new Object();
+                playingAweme = new WeakReference<>(aweme);
+                enterVideo(aid, playerController);
+            }
             if (!active()) return;
             if (playerController != null) controller = new WeakReference<>(playerController);
             if (Settings.AD_SKIP_SAVE_TRAFFIC.get() || !mayDownload()) {
@@ -122,6 +121,7 @@ public final class AdSkip {
     public static synchronized void onProgress(Object playerController, String aid, long position, long duration) {
         if (playerController == null || aid == null || duration <= 0) return;
         if (startedAid != null && !startedAid.equals(aid)) return;
+        enterVideo(aid, playerController);
         controller = new WeakReference<>(playerController);
         playingAid = aid;
         positionMs = position;
@@ -141,7 +141,7 @@ public final class AdSkip {
     // endregion
 
     static synchronized void scanDeferredByNetwork(String aid, int generation) {
-        if (aid.equals(sessionAid) && requestedGeneration != null && requestedGeneration == generation) {
+        if (videoSession != null && aid.equals(videoSession.aid) && requestedGeneration != null && requestedGeneration == generation) {
             requestedGeneration = null;
         }
     }
@@ -151,20 +151,24 @@ public final class AdSkip {
         return Settings.AD_SKIP_MOBILE_DATA.get() || Utils.getNetworkType() != Utils.NetworkType.MOBILE;
     }
 
-    private static synchronized void tick(String aid, long position, long duration) {
+    // Both hooks call this under the AdSkip lock. A swipe away and back can occur before
+    // the intervening video ever reports progress, so onPlay must invalidate the old visit too.
+    private static void enterVideo(String aid, Object player) {
+        AdSkipWatchSession previous = videoSession;
+        AdSkipWatchSession next = previous == null ? new AdSkipWatchSession(aid, player)
+                : previous.visit(aid, player);
+        if (next == previous) return;
+        videoSession = next;
+        skipped.clear();
+        pending = null;
+        requestedGeneration = null;
+        nextScanRequestAt = 0;
+        playback = new Object();
+        if (previous != null) Utils.runOnMainThread(AdSkipToast::dismiss);
+    }
+
+    private static void tick(String aid, long position, long duration) {
         long now = android.os.SystemClock.uptimeMillis();
-        if (!aid.equals(sessionAid)) {
-            // The notice belongs to the video before: its Watch it must not seek this one.
-            if (sessionAid != null) Utils.runOnMainThread(AdSkipToast::dismiss);
-            sessionAid = aid;
-            skipped.clear();
-            allowed.clear();
-            pending = null;
-            videoSession = new Object();
-            requestedGeneration = null;
-            nextScanRequestAt = 0;
-            playback = new Object();
-        }
         int generation = AdScanner.stamp();
         if ((requestedGeneration == null || requestedGeneration != generation) && now >= nextScanRequestAt
                 && position >= (Settings.AD_SKIP_SAVE_TRAFFIC.get() ? ON_SCREEN_MS : 0)) {
@@ -185,7 +189,7 @@ public final class AdSkip {
                 return;
             } else if (!attempt.advanced && position >= attempt.target) {
                 pending = null;
-                Object session = videoSession;
+                AdSkipWatchSession session = videoSession;
                 if (attempt.seekAccepted) Utils.runOnMainThread(() -> skippedOnce(session, aid, attempt));
             } else if (AdSkipPlayback.waitingForSeek(now, attempt.issuedAt, position,
                     attempt.match.startMs, attempt.advanced)) {
@@ -214,11 +218,7 @@ public final class AdSkip {
 
     private static boolean eligible(AdMatcher.Match match) {
         if (!AdSkipPlayback.canSkip(match.segment.enabled, SharedDb.myVote(match.segment.sharedServerId))) return false;
-        for (AdMatcher.Match watched : allowed) {
-            if (AdSkipPlayback.isWatchOverride(watched.segment.id, watched.startMs, watched.endMs,
-                    match.segment.id, match.startMs, match.endMs)) return false;
-        }
-        return true;
+        return videoSession == null || !videoSession.allows(match.segment.id, match.startMs, match.endMs);
     }
 
     private static synchronized void applySkip(String aid, PendingSkip attempt, boolean whole) {
@@ -235,7 +235,6 @@ public final class AdSkip {
         }
         attempt.target = target;
         attempt.from = Math.max(position, match.startMs);
-        attempt.duration = duration;
         attempt.issuedAt = android.os.SystemClock.uptimeMillis();
         try {
             if (whole && Settings.AD_SKIP_WHOLE_VIDEO.get() && advance()) {
@@ -252,7 +251,7 @@ public final class AdSkip {
         }
     }
 
-    private static synchronized void skippedOnce(Object session, String aid, PendingSkip attempt) {
+    private static synchronized void skippedOnce(AdSkipWatchSession session, String aid, PendingSkip attempt) {
         AdMatcher.Match match = attempt.match;
         if (session != videoSession || !aid.equals(playingAid) || !eligible(match)) return;
         skipped.add(match.startMs); // For the bar only; never prevents another skip.
@@ -261,11 +260,11 @@ public final class AdSkip {
         AdSkipLog.add(aid, "skipped " + match.segment.name + ", saved " + savedMs + "ms");
         notice(match.segment.name, match.segment.sharedServerId, () -> {
             synchronized (AdSkip.class) {
-                if (session != videoSession || !aid.equals(playingAid)
-                        || (startedAid != null && !aid.equals(startedAid))) return;
-                allowed.add(match);
-                pending = null;
-                seekTo(Math.max(0, match.startMs), attempt.duration);
+                if (!active() || !aid.equals(playingAid) || videoSession == null) return;
+                videoSession.replay(session, match.segment.id, match.startMs, match.endMs, () -> {
+                    pending = null;
+                    return seekTo(Math.max(0, match.startMs), durationMs);
+                });
             }
         });
     }
@@ -360,7 +359,7 @@ public final class AdSkip {
 
     /** Whether this ad of this video was already skipped this play; drawn dimmer on the bar. */
     static synchronized boolean wasSkipped(String aid, long startMs) {
-        return aid != null && aid.equals(sessionAid) && skipped.contains(startMs);
+        return aid != null && videoSession != null && aid.equals(videoSession.aid) && skipped.contains(startMs);
     }
 
     static long playingPositionFor(String aid) {
