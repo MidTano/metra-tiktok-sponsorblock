@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-28T17:00:40",
-  "description": "## [0.18.5](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.4...v0.18.5) (2026-11-28)\n\n\n### Bug Fixes\n\n* **adskip:** consume Watch it after one replay ([#12](https://github.com/MidTano/metra-tiktok-sponsorblock/issues/12)) ([4caaae2](https://github.com/MidTano/metra-tiktok-sponsorblock/commit/4caaae25ae75120f17a8bbde4bcae0df34933807))\n\n\n\n\n\n## 0.18.5",
-  "download_url": "https://github.com/MidTano/metra-tiktok-sponsorblock/releases/download/v0.18.5/patches-0.18.5.mpp",
+  "created_at": "2026-11-28T18:34:32",
+  "description": "AdSkip notices, marker list and editor follow the TikTok light and dark theme. Sharing and skipping behavior are unchanged. Built for TikTok 47.4.3.",
+  "download_url": "https://github.com/MidTano/metra-tiktok-sponsorblock/releases/download/v0.18.7/patches-0.18.7.mpp",
   "signature_download_url": "",
-  "version": "0.18.5"
+  "version": "0.18.7"
 }
