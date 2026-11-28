@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-28T16:41:27",
-  "description": "## [0.18.4](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.3...v0.18.4) (2026-11-28)\n\n\n### Bug Fixes\n\n* **adskip:** scope Watch it to the current video visit ([#11](https://github.com/MidTano/metra-tiktok-sponsorblock/issues/11)) ([b347e96](https://github.com/MidTano/metra-tiktok-sponsorblock/commit/b347e96bd8e1ccd48a0fdd800089c19b9734cabe))\n\n\n\n\n\n## 0.18.4",
-  "download_url": "https://github.com/MidTano/metra-tiktok-sponsorblock/releases/download/v0.18.4/patches-0.18.4.mpp",
+  "created_at": "2026-11-28T17:00:40",
+  "description": "## [0.18.5](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.4...v0.18.5) (2026-11-28)\n\n\n### Bug Fixes\n\n* **adskip:** consume Watch it after one replay ([#12](https://github.com/MidTano/metra-tiktok-sponsorblock/issues/12)) ([4caaae2](https://github.com/MidTano/metra-tiktok-sponsorblock/commit/4caaae25ae75120f17a8bbde4bcae0df34933807))\n\n\n\n\n\n## 0.18.5",
+  "download_url": "https://github.com/MidTano/metra-tiktok-sponsorblock/releases/download/v0.18.5/patches-0.18.5.mpp",
   "signature_download_url": "",
-  "version": "0.18.4"
+  "version": "0.18.5"
 }

@@ -1,3 +1,16 @@
+## [0.18.5](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.4...v0.18.5) (2026-11-28)
+
+
+### Bug Fixes
+
+* **adskip:** consume Watch it after one replay ([#12](https://github.com/MidTano/metra-tiktok-sponsorblock/issues/12)) ([4caaae2](https://github.com/MidTano/metra-tiktok-sponsorblock/commit/4caaae25ae75120f17a8bbde4bcae0df34933807))
+
+
+
+
+
+## 0.18.5
+
 ## [0.18.4](https://github.com/MidTano/metra-tiktok-sponsorblock/compare/v0.18.3...v0.18.4) (2026-11-28)
 
 
