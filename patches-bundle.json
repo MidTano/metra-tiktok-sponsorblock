@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-28T19:15:57",
-  "description": "Improves the waveform contrast in the light editor and restores the original dark floating notice for both themes. Built for TikTok 47.4.3.",
-  "download_url": "https://github.com/MidTano/metra-tiktok-sponsorblock/releases/download/v0.18.8/patches-0.18.8.mpp",
+  "created_at": "2026-11-28T20:32:46",
+  "description": "Matches the selection accents to Save in both themes and replaces the emoji renderer to avoid animation trails. Built for TikTok 47.4.3.",
+  "download_url": "https://github.com/MidTano/metra-tiktok-sponsorblock/releases/download/v0.18.9/patches-0.18.9.mpp",
   "signature_download_url": "",
-  "version": "0.18.8"
+  "version": "0.18.9"
 }
